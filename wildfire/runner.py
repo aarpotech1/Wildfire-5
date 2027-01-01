@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .checks.cpu import check_cpu
+from .checks.drivers import check_drivers
 from .checks.memory import check_memory
 from .checks.services import check_services
 from .checks.storage import check_storage
@@ -34,6 +35,7 @@ REGISTRY: dict[str, Callable[..., CheckResult]] = {
     "memory": check_memory,
     "storage": check_storage,
     "services": check_services,
+    "drivers": check_drivers,
     "cpu_desktop": check_cpu_desktop,
     "memory_psi": check_memory_psi,
     "gpu_drm": check_gpu_drm,
@@ -45,6 +47,7 @@ DEFAULT_CHECKS = [
     "memory",
     "storage",
     "services",
+    "drivers",
     "cpu_desktop",
     "memory_psi",
     "gpu_drm",

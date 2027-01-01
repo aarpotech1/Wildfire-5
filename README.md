@@ -10,7 +10,8 @@ Every maker's name stays on their work.
 
 - `wildfire/cli.py` - single `wildfire` entry point with `check`, `stress`,
   `agent`, `fleet`, `data`, `data7z`, `update`, `support` and `selftest` commands
-- `wildfire/checks/` - passive system probes: `cpu`, `memory`, `storage`, `services`
+- `wildfire/checks/` - passive system probes: `cpu`, `memory`, `storage`, `services`,
+  `drivers` (devices with unbound or missing kernel drivers)
 - `wildfire/desktop_checks.py` - desktop probes: `cpu_desktop`, `memory_psi`,
   `gpu_drm`, `storage_desktop`, `desktop_audio`, `mem_probe`
 - `wildfire/runner.py` - check registry, per-check subprocess isolation, timeouts

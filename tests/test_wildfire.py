@@ -14,6 +14,7 @@ from unittest import mock
 
 from wildfire import agent, bundles, cli, fleet, update
 from wildfire.checks.cpu import check_cpu
+from wildfire.checks.drivers import check_drivers
 from wildfire.checks.memory import check_memory
 from wildfire.checks.services import check_services
 from wildfire.checks.storage import check_storage
@@ -92,6 +93,45 @@ class SystemChecksTests(_Fixture):
         self.assertIn(check_storage(Path("/")).status, {"OK", "WARN", "CRIT"})
         res = check_services(failed_units_fn=lambda: ["nginx.service"], bad_modules_fn=lambda: [])
         self.assertEqual(res.status, "WARN")
+
+    def test_drivers_unbound_missing_and_ok(self) -> None:
+        root = self.tmpdir()
+        sys_root = root / "sys"
+        bus = sys_root / "bus" / "pci" / "devices"
+        bound = bus / "0000:00:00.0"
+        bound.mkdir(parents=True)
+        (bound / "vendor").write_text("0x8086\n", encoding="utf-8")
+        (bound / "device").write_text("0x1234\n", encoding="utf-8")
+        (bound / "modalias").write_text("pci:v00008086d00001234sv00001028sd0000bc*sc00i00\n", encoding="utf-8")
+        driver = root / "drivers" / "e1000e"
+        driver.mkdir(parents=True)
+        (bound / "driver").symlink_to(driver)
+        aliases = root / "modules.alias"
+        aliases.write_text(
+            "alias pci:v00008086d00001234sv*sd*bc*sc*i* e1000e\n"
+            "alias pci:v000010DEd00005678sv*sd*bc*sc*i* nouveau\n",
+            encoding="utf-8",
+        )
+        self.assertEqual(check_drivers(sys_root, aliases).status, "OK")
+
+        unbound = bus / "0000:00:01.0"
+        unbound.mkdir()
+        (unbound / "vendor").write_text("0x10de\n", encoding="utf-8")
+        (unbound / "device").write_text("0x5678\n", encoding="utf-8")
+        (unbound / "modalias").write_text("pci:v000010DEd00005678sv00001028sd00001234bc03sc00i00\n", encoding="utf-8")
+        res = check_drivers(sys_root, aliases)
+        self.assertEqual(res.status, "WARN")
+        self.assertEqual(res.metrics["unbound"][0]["needed_driver"], "nouveau")
+        self.assertEqual(res.metrics["unbound"][0]["suggested_command"], "modprobe nouveau")
+
+        missing = bus / "0000:00:02.0"
+        missing.mkdir()
+        (missing / "vendor").write_text("0xabcd\n", encoding="utf-8")
+        (missing / "device").write_text("0x0001\n", encoding="utf-8")
+        (missing / "modalias").write_text("pci:v0000ABCDd00000001sv00000000sd00000000bc00sc00i00\n", encoding="utf-8")
+        res = check_drivers(sys_root, aliases)
+        self.assertEqual(res.status, "CRIT")
+        self.assertEqual([item["address"] for item in res.metrics["missing"]], ["0000:00:02.0"])
 
     def test_desktop_checks(self) -> None:
         root = self.tmpdir()

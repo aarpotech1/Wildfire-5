@@ -14,6 +14,7 @@ from typing import Any
 
 from . import __version__, agent, bundles, fleet, pack7z, stress, update
 from .checks.cpu import check_cpu
+from .checks.drivers import check_drivers
 from .checks.memory import check_memory
 from .checks.storage import check_storage
 from .config import (
@@ -96,6 +97,27 @@ def _selftest() -> int:
             assert check_memory(proc).status == "WARN"
             assert check_cpu(proc, sysdir).status == "WARN"
             assert check_storage(root).status in {"OK", "WARN", "CRIT"}
+
+            bus = root / "fakesys" / "bus" / "pci" / "devices"
+            bound = bus / "0000:00:00.0"
+            bound.mkdir(parents=True)
+            (bound / "vendor").write_text("0x8086\n", encoding="utf-8")
+            (bound / "device").write_text("0x1234\n", encoding="utf-8")
+            driver = root / "fakedrv" / "e1000e"
+            driver.mkdir(parents=True)
+            (bound / "driver").symlink_to(driver)
+            unbound = bus / "0000:00:01.0"
+            unbound.mkdir()
+            (unbound / "vendor").write_text("0x10de\n", encoding="utf-8")
+            (unbound / "device").write_text("0x5678\n", encoding="utf-8")
+            (unbound / "modalias").write_text("pci:v000010DEd00005678sv*sd*bc*sc*i*\n", encoding="utf-8")
+            aliases = root / "modules.alias"
+            aliases.write_text(
+                "alias pci:v00008086d00001234sv*sd*bc*sc*i* e1000e\n"
+                "alias pci:v000010DEd00005678sv*sd*bc*sc*i* nouveau\n",
+                encoding="utf-8",
+            )
+            assert check_drivers(root / "fakesys", aliases).status == "WARN"
 
             proc2 = root / "proc2"
             (proc2 / "pressure").mkdir(parents=True)
