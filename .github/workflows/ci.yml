@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install 7-Zip and build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full build-essential
+
+      # Build order from the README:
+      # 1. compile the memory probe
+      - name: Build mem_probe
+        run: make build
+
+      # 2. run the built-in selftest
+      - name: Selftest
+        run: python3 -m wildfire.cli selftest
+
+      # 3. run the unit tests (test_pack7z runs because 7z is installed)
+      - name: Unit tests
+        run: python3 -m unittest discover -s tests -v
+
+      # 4. smoke-run every command
+      - name: Smoke run commands
+        run: |
+          set -x
+          python3 -m wildfire.cli --version
+          python3 -m wildfire.cli --list-checks
+
+          # check: exit 0 (OK), 1 (WARN) or 2 (CRIT) are all valid results on a runner
+          python3 -m wildfire.cli check --json --no-isolation --no-update-check \
+            --mem-probe build/mem_probe --probe-mib 16 > check.json || test $? -le 2
+          python3 -c "import json; d=json.load(open('check.json')); assert 'overall' in d and d['checks']"
+
+          python3 -m wildfire.cli stress ram --stress-size 16 --stress-duration 0.2 \
+            --no-update-check --json > stress.json
+          python3 -c "import json; d=json.load(open('stress.json')); assert d['checks'][0]['status'] == 'OK'"
+
+          python3 -m wildfire.cli data --db /tmp/wildfire-ci/records.db \
+            --selftest --append ch1 ch9 '{"v": 1}' --tail 2 --no-update-check > data.json
+          python3 -c "import json; d=json.load(open('data.json')); assert d['ok'] and len(d['records']) == 2"
+
+          mkdir -p /tmp/wildfire-ci/src/sub
+          echo hello > /tmp/wildfire-ci/src/a.txt
+          echo world > /tmp/wildfire-ci/src/sub/b.txt
+          python3 -m wildfire.cli data7z pack /tmp/wildfire-ci/src -o /tmp/wildfire-ci/data.7z
+          python3 -m wildfire.cli data7z verify /tmp/wildfire-ci/data.7z --deep
+
+          python3 -m wildfire.cli agent --no-bundle --no-update-check > agent.json
+          python3 -c "import json; d=json.load(open('agent.json')); assert 'overall_status' in d"
+
+          python3 -m wildfire.cli support
+
+      # 5. build the wheel
+      - name: Build wheel
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip wheel --no-deps -w dist .
+          ls -l dist
+
+      - name: Upload wheel
+        uses: actions/upload-artifact@v4
+        with:
+          name: wildfire-wheel
+          path: dist/*.whl
