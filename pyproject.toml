@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wildfire"
+version = "5.0.0"
+description = "Wildfire 5 - unified Linux diagnostics, digitiser data store, fleet agent and 7-Zip data packing"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+
+[project.scripts]
+wildfire = "wildfire.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["wildfire*"]
+
+[tool.setuptools.package-data]
+"wildfire.probes" = ["*.c"]

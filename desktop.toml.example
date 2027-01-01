@@ -1,0 +1,23 @@
+# ~/.config/wildfire/desktop.toml (or pass --config path)
+
+[cpu]
+temp_warn_c = 82.0
+temp_crit_c = 92.0
+load_per_core_warn = 1.25
+load_per_core_crit = 2.0
+
+[memory]
+avail_warn_pct = 12.0
+avail_crit_pct = 5.0
+swap_used_warn_pct = 75.0
+psi_some_avg10_warn = 5.0
+psi_some_avg10_crit = 25.0
+
+[gpu]
+vram_used_warn_pct = 90.0
+vram_used_crit_pct = 97.0
+
+[storage]
+used_warn_pct = 85.0
+used_crit_pct = 95.0
+mounts = ["/", "/home"]
