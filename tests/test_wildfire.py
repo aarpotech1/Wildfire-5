@@ -178,6 +178,40 @@ class DataAgentAndUpdateTests(_Fixture):
         self.assertEqual(result["unhealthy_nodes"], [])
         self.assertEqual(len(result["nodes"]), 1)
 
+    def test_self_repair_rebuilds_missing_probe(self) -> None:
+        root = self.tmpdir()
+        (root / "pyproject.toml").write_text("[project]\nname = \"wildfire\"\n", encoding="utf-8")
+        src = root / "probes" / "mem_probe.c"
+        src.parent.mkdir()
+        src.write_text("int main(void) { return 0; }\n", encoding="utf-8")
+        state = self.tmpdir()
+
+        def fake_run(cmd, **kwargs):
+            Path(cmd[cmd.index("-o") + 1]).write_bytes(b"probe")
+            Path(cmd[cmd.index("-o") + 1]).chmod(0o755)
+            return mock.Mock(returncode=0, stdout="", stderr="")
+
+        with mock.patch.dict(os.environ, {"WILDFIRE_STATE_DIR": str(state)}), mock.patch(
+            "wildfire.update.shutil.which", return_value="/usr/bin/cc"
+        ), mock.patch("wildfire.update.subprocess.run", side_effect=fake_run):
+            self.assertTrue(update.needs_rebuild(root))
+            self.assertTrue(update.rebuild_on_startup(root))
+            self.assertIsNotNone(update.probe_binary(root))
+            self.assertFalse(update.needs_rebuild(root))
+
+    def test_self_repair_failure_is_retried(self) -> None:
+        root = self.tmpdir()
+        (root / "pyproject.toml").write_text("[project]\nname = \"wildfire\"\n", encoding="utf-8")
+        src = root / "probes" / "mem_probe.c"
+        src.parent.mkdir()
+        src.write_text("int main(void) { return 0; }\n", encoding="utf-8")
+        state = self.tmpdir()
+        with mock.patch.dict(os.environ, {"WILDFIRE_STATE_DIR": str(state)}), mock.patch(
+            "wildfire.update.shutil.which", return_value=None
+        ):
+            self.assertFalse(update.rebuild_on_startup(root))
+            self.assertTrue(update.needs_rebuild(root))
+
 
 class CliTests(_Fixture):
     def _run_cli(self, argv: list[str]) -> tuple[int, str, str]:

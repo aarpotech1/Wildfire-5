@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
-  "url": "https://github.com/aarpotech1/Wildfire/archive/refs/tags/v1.0.0.tar.gz",
-  "notes": "Wildfire 1.0.0 - merged diagnostics, digitiser store and fleet agent."
+  "version": "5.0.0",
+  "url": "https://github.com/aarpotech1/Wildfire-5/archive/refs/heads/main.tar.gz",
+  "notes": "Wildfire 5.0.0 - diagnostics, digitiser store, fleet agent and 7-Zip packing in one program."
 }

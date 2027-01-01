@@ -184,7 +184,6 @@ def _run_check(args: argparse.Namespace) -> int:
         print(json.dumps({"overall": "CRIT", "summary": f"config error: {exc}"}))
         return EXIT_CODES["CRIT"]
 
-    _startup_update(args.no_update_check)
     names = args.check or DEFAULT_CHECKS
     try:
         with RunLock(wait=args.lock_wait):
@@ -213,7 +212,6 @@ def _run_check(args: argparse.Namespace) -> int:
 
 
 def _run_stress(args: argparse.Namespace) -> int:
-    _startup_update(args.no_update_check)
     kinds = args.kinds or ["ram"]
     results = []
     for kind in kinds:
@@ -248,7 +246,6 @@ def _open_agent_lock():
 
 
 def _run_agent(args: argparse.Namespace) -> int:
-    _startup_update(args.no_update_check)
     kill_switch = Path(os.environ.get("WILDFIRE_KILL_SWITCH", agent.KILL_SWITCH_PATH))
     if kill_switch.exists():
         print(json.dumps({"overall_status": "DISABLED", "reason": str(kill_switch)}))
@@ -279,14 +276,12 @@ def _run_agent(args: argparse.Namespace) -> int:
 
 
 def _run_fleet(args: argparse.Namespace) -> int:
-    _startup_update(args.no_update_check)
     report = fleet.poll_fleet(args.node or None)
     print(json.dumps(report, indent=2))
     return 1 if report["unhealthy_nodes"] else EXIT_CODES["OK"]
 
 
 def _run_data(args: argparse.Namespace) -> int:
-    _startup_update(args.no_update_check)
     db_path = args.db or _default_db_path()
     store = DataStore(db_path)
     appended_digest: str | None = None
@@ -433,6 +428,12 @@ def _normalize(argv: list[str]) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
     args = _build_parser().parse_args(_normalize(raw))
+    if (
+        args.command not in ("update", "selftest")
+        and "--no-update-check" not in raw
+        and "--list-checks" not in raw
+    ):
+        _startup_update(False)
     if args.command == "check":
         return _run_check(args)
     if args.command == "stress":

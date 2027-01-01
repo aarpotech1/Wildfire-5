@@ -61,12 +61,14 @@ or `--node`.
 ## Updates and rebuilds
 
 On startup (unless `--no-update-check` or `WILDFIRE_NO_UPDATE_CHECK=1`) the
-CLI rebuilds stale local helpers and checks `WILDFIRE_UPDATE_URL` (default
-`update.json` on the Wildfire repository) for a newer release, printing the
-release link. `wildfire update` installs the release with pip and then forces
-a helper rebuild (`rebuild_on_startup(force=True)`) so the compiled memory
-probe is refreshed after every update. The probe source is shipped inside the
-package (`wildfire/probes/mem_probe.c`) so an installed wheel can rebuild it.
+CLI rebuilds stale, missing or broken local helpers and checks
+`WILDFIRE_UPDATE_URL` (default `update.json` on the Wildfire-5 repository) for a
+newer release, printing the release link. `wildfire update` installs the
+release with pip and then forces a helper rebuild (`rebuild_on_startup(force=True)`)
+so the compiled memory probe is refreshed after every update. The probe source
+is shipped inside the package (`wildfire/probes/mem_probe.c`) so an installed
+wheel can rebuild it, and `setup.py` compiles the probe during install when a C
+compiler is present.
 
 Manifest format:
 

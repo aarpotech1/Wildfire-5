@@ -77,6 +77,14 @@ jobs:
           python3 -m pip wheel --no-deps -w dist .
           ls -l dist
 
+      - name: Install built wheel and check it runs
+        working-directory: /tmp
+        run: |
+          python3 -m pip install --force-reinstall --no-deps "$GITHUB_WORKSPACE"/dist/*.whl
+          wildfire --version
+          python3 -c "import os, pathlib, wildfire; p = pathlib.Path(wildfire.__file__).parent / 'probes' / 'mem_probe'; assert p.is_file() and os.access(p, os.X_OK), p"
+          wildfire selftest
+
       - name: Upload wheel
         uses: actions/upload-artifact@v4
         with:

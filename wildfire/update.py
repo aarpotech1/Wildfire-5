@@ -25,9 +25,9 @@ from . import __version__
 
 DEFAULT_UPDATE_URL = os.environ.get(
     "WILDFIRE_UPDATE_URL",
-    "https://raw.githubusercontent.com/aarpotech1/Wildfire/main/update.json",
+    "https://raw.githubusercontent.com/aarpotech1/Wildfire-5/main/update.json",
 )
-SUPPORT_URL = os.environ.get("WILDFIRE_SUPPORT_URL", "https://github.com/aarpotech1/Wildfire")
+SUPPORT_URL = os.environ.get("WILDFIRE_SUPPORT_URL", "https://github.com/aarpotech1/Wildfire-5")
 UPDATE_TIMEOUT = 2.0
 
 
@@ -101,6 +101,11 @@ def _newest_source_mtime(root: Path) -> float:
 
 def needs_rebuild(root: Path | None = None) -> bool:
     root = root or source_root()
+    if probe_source(root) is None:
+        return False
+    # Self-repair: a missing or non-executable compiled probe is always rebuilt.
+    if probe_binary(root) is None:
+        return True
     if not (root / "pyproject.toml").is_file():
         return False
     stamp = state_dir() / "build.stamp"
@@ -120,6 +125,20 @@ def probe_source(root: Path | None = None) -> Path | None:
         Path(__file__).resolve().parent / "probes" / "mem_probe.c",
     ):
         if candidate.is_file():
+            return candidate
+    return None
+
+
+def probe_binary(root: Path | None = None) -> Path | None:
+    """Locate an already compiled, executable mem_probe."""
+    root = root or source_root()
+    for candidate in (
+        root / "build" / "mem_probe",
+        root / "wildfire" / "probes" / "mem_probe",
+        Path(__file__).resolve().parent / "probes" / "mem_probe",
+        state_dir() / "build" / "mem_probe",
+    ):
+        if candidate.is_file() and os.access(candidate, os.X_OK):
             return candidate
     return None
 
@@ -160,13 +179,14 @@ def mark_built() -> None:
 
 
 def rebuild_on_startup(root: Path | None = None, force: bool = False) -> bool:
-    """Rebuild stale or freshly installed sources; returns True when rebuilt."""
+    """Rebuild stale, missing or freshly installed helpers; True when rebuilt."""
     root = root or source_root()
     if not force and not needs_rebuild(root):
         return False
-    rebuild_probe(root)
-    mark_built()
-    return True
+    binary = rebuild_probe(root)
+    if binary is not None or probe_source(root) is None:
+        mark_built()
+    return binary is not None
 
 
 def install_update(url: str, timeout: float = 60.0) -> tuple[bool, str]:

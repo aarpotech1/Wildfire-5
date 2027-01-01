@@ -32,6 +32,7 @@ def _mem_probe_binary(root: Path | None = None) -> Path | None:
     candidates = [
         root / "build" / "mem_probe",
         root / "probes" / "mem_probe",
+        Path(__file__).resolve().parent / "probes" / "mem_probe",
         state_dir() / "build" / "mem_probe",
     ]
     for candidate in candidates:
