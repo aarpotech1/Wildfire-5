@@ -55,37 +55,60 @@ def _driver_for(device: Path) -> str | None:
         return link.name
 
 
-def _scan_bus(bus: str, sys_root: Path) -> list[dict[str, object]]:
-    bus_dir = sys_root / "bus" / bus / "devices"
+def _device_id(bus: str, dev: Path) -> tuple[str, str | None] | None:
+    """Return (id, class) for a sysfs device, or None when it cannot be identified."""
+    if bus == "usb":
+        # Interface entries (1-1:1.0) duplicate their parent device.
+        if ":" in dev.name:
+            return None
+        ids = (_hex_id(_read_text(dev / "idVendor")), _hex_id(_read_text(dev / "idProduct")))
+        klass = _read_text(dev / "bDeviceClass")
+    else:
+        ids = (_hex_id(_read_text(dev / "vendor")), _hex_id(_read_text(dev / "device")))
+        klass = _read_text(dev / "class")
+    if ids == ("?", "?"):
+        modalias = _read_text(dev / "modalias") or ""
+        if not modalias:
+            return None
+        return dev.name, klass
+    return f"{ids[0]}:{ids[1]}", klass
+
+
+def _scan_sysfs(sys_root: Path) -> list[dict[str, object]]:
+    """Collect every device exposed under /sys/bus/*/devices, once each."""
+    buses_dir = sys_root / "bus"
     found: list[dict[str, object]] = []
-    if not bus_dir.is_dir():
+    seen: set[tuple[int, int]] = set()
+    if not buses_dir.is_dir():
         return found
-    for dev in sorted(bus_dir.iterdir(), key=lambda p: p.name):
-        if not dev.is_dir():
+    for bus_dir in sorted(buses_dir.iterdir(), key=lambda p: p.name):
+        devices_dir = bus_dir / "devices"
+        if not devices_dir.is_dir():
             continue
-        if bus == "usb":
-            # Interface entries (1-1:1.0) duplicate their parent device.
-            if ":" in dev.name:
+        bus = bus_dir.name
+        for dev in sorted(devices_dir.iterdir(), key=lambda p: p.name):
+            if not dev.is_dir():
                 continue
-            vendor = _hex_id(_read_text(dev / "idVendor"))
-            product = _hex_id(_read_text(dev / "idProduct"))
-            if vendor == "?" and product == "?":
+            try:
+                key = (dev.stat().st_dev, dev.stat().st_ino)
+            except OSError:
                 continue
-        else:
-            vendor = _hex_id(_read_text(dev / "vendor"))
-            product = _hex_id(_read_text(dev / "device"))
-            if vendor == "?" and product == "?":
+            if key in seen:
                 continue
-        found.append(
-            {
-                "bus": bus,
-                "address": dev.name,
-                "id": f"{vendor}:{product}",
-                "class": _read_text(dev / "class") or _read_text(dev / "bDeviceClass"),
-                "modalias": _read_text(dev / "modalias"),
-                "driver": _driver_for(dev),
-            }
-        )
+            seen.add(key)
+            ident = _device_id(bus, dev)
+            if ident is None:
+                continue
+            found.append(
+                {
+                    "bus": bus,
+                    "address": dev.name,
+                    "id": ident[0],
+                    "class": ident[1],
+                    "modalias": _read_text(dev / "modalias"),
+                    "driver": _driver_for(dev),
+                }
+            )
     return found
 
 
@@ -112,9 +135,7 @@ def check_drivers(
         modules_alias = default_modules_alias()
     patterns = _load_aliases(modules_alias)
 
-    devices: list[dict[str, object]] = []
-    for bus in ("pci", "usb"):
-        devices.extend(_scan_bus(bus, sys_root))
+    devices = _scan_sysfs(sys_root)
 
     unbound: list[dict[str, object]] = []
     missing: list[dict[str, object]] = []

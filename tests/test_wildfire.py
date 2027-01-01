@@ -133,6 +133,22 @@ class SystemChecksTests(_Fixture):
         self.assertEqual(res.status, "CRIT")
         self.assertEqual([item["address"] for item in res.metrics["missing"]], ["0000:00:02.0"])
 
+    def test_drivers_scans_every_bus_in_sys(self) -> None:
+        root = self.tmpdir()
+        sys_root = root / "sys"
+        platform_dev = sys_root / "bus" / "platform" / "devices" / "my-sensor"
+        platform_dev.mkdir(parents=True)
+        (platform_dev / "modalias").write_text("platform:my-sensor\n", encoding="utf-8")
+        aliases = root / "modules.alias"
+        aliases.write_text("alias platform:my-sensor my_sensor\n", encoding="utf-8")
+        res = check_drivers(sys_root, aliases)
+        self.assertEqual(res.status, "WARN")
+        unbound = res.metrics["unbound"][0]
+        self.assertEqual(unbound["bus"], "platform")
+        self.assertEqual(unbound["id"], "my-sensor")
+        self.assertEqual(unbound["needed_driver"], "my_sensor")
+        self.assertEqual(unbound["suggested_command"], "modprobe my_sensor")
+
     def test_desktop_checks(self) -> None:
         root = self.tmpdir()
         proc = root / "proc"
