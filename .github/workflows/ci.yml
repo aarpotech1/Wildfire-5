@@ -63,8 +63,10 @@ jobs:
           python3 -m wildfire.cli data7z pack /tmp/wildfire-ci/src -o /tmp/wildfire-ci/data.7z
           python3 -m wildfire.cli data7z verify /tmp/wildfire-ci/data.7z --deep
 
-          python3 -m wildfire.cli agent --no-bundle --no-update-check > agent.json
-          python3 -c "import json; d=json.load(open('agent.json')); assert 'overall_status' in d"
+          # agent exits with the overall status (0 OK, 1 WARN, 2 CRIT), all valid here
+          python3 -m wildfire.cli agent --no-bundle --no-update-check > agent.json || test $? -le 2
+          cat agent.json
+          python3 -c "import json; d=json.load(open('agent.json')); assert 'overall_status' in d and 'checks' in d"
 
           python3 -m wildfire.cli support
 
